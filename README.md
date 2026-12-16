@@ -73,6 +73,7 @@ on the network and there is no "who" anywhere.
    - `notes:write`, consent text "Create and delete your notes"
    Leave both optional so you can demo denying one on the consent screen.
 6. Expand **Connect your MCP server to Descope** and copy the **Well-Known URL**. Put it in `.env` as `DESCOPE_CONFIG_URL`.
+7. For the optional GitHub Connections demo, create a Descope Project Management Key and put it in `.env` as `DESCOPE_MANAGEMENT_KEY`. Keep it secret and do not commit `.env`.
 
 ### Run
 

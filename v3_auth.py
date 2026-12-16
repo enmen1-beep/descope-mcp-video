@@ -12,21 +12,24 @@ What changed vs v2:
 """
 
 import os
+from pathlib import Path
 
-import httpx
-from descope_mcp import DescopeMCP, InsufficientScopeError, get_connection_token, require_scopes, validate_token
+from descope_mcp import InsufficientScopeError, get_connection_token, init_descope_mcp, require_scopes
 from dotenv import load_dotenv
 from fastmcp import FastMCP
 from fastmcp.server.auth.providers.descope import DescopeProvider
 from fastmcp.server.dependencies import get_access_token
+import httpx
 
 from notes_db import add_note, delete_note, list_notes
 
-load_dotenv()
+PROJECT_DIR = Path(__file__).resolve().parent
+load_dotenv(PROJECT_DIR / ".env")
 
 CONFIG_URL = os.environ["DESCOPE_CONFIG_URL"]
 SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:8000/mcp")
 BASE_URL = SERVER_URL.removesuffix("/mcp")
+MANAGEMENT_KEY = os.environ.get("DESCOPE_MANAGEMENT_KEY")
 
 # --- 1. The bouncer: FastMCP + Descope -------------------------------------------------
 auth = DescopeProvider(
@@ -37,7 +40,11 @@ auth = DescopeProvider(
 mcp = FastMCP("notes", auth=auth)
 
 # --- 2. Descope's MCP SDK: scope checks + connection (third-party) tokens ---------------
-DescopeMCP(well_known_url=CONFIG_URL, mcp_server_url=SERVER_URL)
+init_descope_mcp(
+    well_known_url=CONFIG_URL,
+    management_key=MANAGEMENT_KEY,
+    mcp_server_url=SERVER_URL,
+)
 
 
 def current_user(*scopes: str) -> tuple[str, str]:
@@ -45,10 +52,14 @@ def current_user(*scopes: str) -> tuple[str, str]:
     tok = get_access_token()  # already signature-checked by DescopeProvider
     if tok is None:
         raise PermissionError("Authentication required")
-    claims = validate_token(tok.token)  # Descope re-validates signature, expiry and audience
-    claims.setdefault("scopes", tok.scopes)
+
+    claims = dict(tok.claims or {})
+    claims.setdefault("scopes", list(tok.scopes or []))
     require_scopes(claims, list(scopes))  # raises InsufficientScopeError (MCP spec format)
-    return claims.get("sub") or claims.get("userId"), tok.token
+    user_id = claims.get("sub") or claims.get("userId")
+    if not user_id:
+        raise PermissionError("Authenticated token has no user ID")
+    return str(user_id), tok.token
 
 
 # --- 3. Tools -------------------------------------------------------------------------
@@ -73,6 +84,8 @@ def list_my_notes() -> list[dict] | dict:
         user_id, _ = current_user("notes:read")
     except InsufficientScopeError as e:
         return e.to_json()
+    except PermissionError as e:
+        return {"error": str(e)}
     return list_notes(owner=user_id)
 
 
@@ -83,6 +96,8 @@ def add_a_note(text: str) -> dict:
         user_id, _ = current_user("notes:write")
     except InsufficientScopeError as e:
         return e.to_json()
+    except PermissionError as e:
+        return {"error": str(e)}
     return add_note(owner=user_id, text=text)
 
 
@@ -93,6 +108,8 @@ def delete_a_note(note_id: int) -> str | dict:
         user_id, _ = current_user("notes:write")
     except InsufficientScopeError as e:
         return e.to_json()
+    except PermissionError as e:
+        return {"error": str(e)}
     return "deleted" if delete_note(owner=user_id, note_id=note_id) else "not found"
 
 
@@ -108,6 +125,8 @@ if GITHUB_CONNECTION_ID:
             user_id, mcp_token = current_user("notes:read")
         except InsufficientScopeError as e:
             return e.to_json()
+        except PermissionError as e:
+            return {"error": str(e)}
 
         # Descope's Connections vault hands us a fresh, scoped GitHub token for THIS user.
         github_token = get_connection_token(

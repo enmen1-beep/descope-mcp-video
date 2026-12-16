@@ -1,0 +1,7 @@
+README.md
+pyproject.toml
+descope_mcp_video.egg-info/PKG-INFO
+descope_mcp_video.egg-info/SOURCES.txt
+descope_mcp_video.egg-info/dependency_links.txt
+descope_mcp_video.egg-info/requires.txt
+descope_mcp_video.egg-info/top_level.txt

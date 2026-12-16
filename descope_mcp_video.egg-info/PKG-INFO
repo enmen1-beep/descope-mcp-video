@@ -1,0 +1,10 @@
+Metadata-Version: 2.4
+Name: descope-mcp-video
+Version: 0.1.0
+Summary: Add your description here
+Requires-Python: >=3.13
+Requires-Dist: descope-mcp>=0.1.0
+Requires-Dist: fastmcp<4
+Requires-Dist: httpx>=0.28.1
+Requires-Dist: mcp<2
+Requires-Dist: python-dotenv>=1.2.3
